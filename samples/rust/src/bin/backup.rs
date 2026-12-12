@@ -3,51 +3,28 @@
 //! The rsfbclient twin of ../cpp/backup.cpp.  The C++ sample drives a gbak
 //! backup + restore round trip through the Services API (isc_action_svc_backup
 //! / _restore, streaming the verbose log line by line), and node-firebird's
-//! pure-JS twin does the same over op_service_attach.  rsfbclient reaches
-//! NEITHER: it has no service-manager attach at all — no backup, restore,
-//! trace or nbackup actions.  That gap is the honest delta here.
+//! pure-JS twin does the same over op_service_attach.  rsfbclient's
+//! `services` module does it too, on the NATIVE backend only:
+//! ServiceManager attaches to service_mgr through libfbclient and offers
+//! exactly these two actions (plus the server version) — no trace,
+//! nbackup, validation or user actions, and nothing on the pure_rust
+//! backend, whose wire implementation has no service opcodes.
 //!
-//! What a Rust program can still do is what any driver-less client does:
-//! prepare the source database in-driver, then spawn the gbak tool with
-//! `-se service_mgr` — the exact same server-side service path the C++
-//! sample speaks natively — and verify the restored copy in-driver again.
-//! The backup runs while the source attachment is still open: gbak reads
-//! through a snapshot transaction (the "online" property of the document's
-//! gbak section).
+//! So this twin prepares the source database in-driver, runs
+//! backup_with_output / restore_with_output — the verbose gbak log arrives
+//! through a closure, one line per call — and verifies the restored copy
+//! in-driver again.  The backup runs while the source attachment is still
+//! open: gbak reads through a snapshot transaction (the "online" property
+//! of the document's gbak section).
 //!
 //! Run (see ../README.md):  cargo run --bin backup
 
 use fb_handson_rust::{connect, db_path, password, user};
+use rsfbclient::services::{ServiceManager, SvcBackupOptions, SvcRestoreOptions};
 use rsfbclient::{prelude::*, FbError, SimpleTransaction};
-use std::process::Command;
 
 const FBK: &str = "/tmp/fbhandson/backup_rust.fbk"; // server-side path
 const DB_RESTORED: &str = "/tmp/fbhandson/backup_rust_restored.fdb";
-
-/// Run one gbak action against the server's service manager and print its
-/// verbose log, prefixed like the C++ sample's isc_info_svc_line loop.
-fn gbak(args: &[&str]) -> Result<(), FbError> {
-    let bin = if std::path::Path::new("/opt/firebird/bin/gbak").exists() {
-        "/opt/firebird/bin/gbak"
-    } else {
-        "gbak"
-    };
-    let out = Command::new(bin)
-        .args(["-se", "localhost:service_mgr", "-user", &user(), "-pas", &password(), "-v"])
-        .args(args)
-        .output()
-        .map_err(|e| FbError::from(format!("could not spawn {}: {}", bin, e)))?;
-    for line in String::from_utf8_lossy(&out.stdout).lines() {
-        println!("  gbak> {}", line);
-    }
-    if !out.status.success() {
-        return Err(FbError::from(format!(
-            "gbak failed: {}",
-            String::from_utf8_lossy(&out.stderr)
-        )));
-    }
-    Ok(())
-}
 
 fn main() -> Result<(), FbError> {
     let db_src = db_path("backup");
@@ -72,21 +49,30 @@ fn main() -> Result<(), FbError> {
     }
     println!("source ready: BR_ITEMS with 3 rows");
 
-    // -- 2. the honest delta ------------------------------------------------
-    println!();
-    println!("rsfbclient has no Services API: nothing in the crate can attach to");
-    println!("service_mgr, so isc_action_svc_backup/_restore are out of reach from");
-    println!("Rust code.  The service path itself still exists, of course — below");
-    println!("it is driven by spawning gbak with -se service_mgr, which sends the");
-    println!("same SPB action blocks backup.cpp builds in-process.");
+    // -- 2. attach to the service manager (native backend only) -------------
+    let mut svc = ServiceManager::builder()
+        .host("localhost")
+        .user(user())
+        .pass(password())
+        .attach()?;
+    println!("\nservice manager attached: {}", svc.server_version()?);
 
     // -- 3. backup while the source attachment is still open ----------------
+    // Both paths are SERVER paths; the closure receives the verbose log,
+    // prefixed here like the C++ sample's isc_info_svc_line loop.
     println!("\n== backup: {} -> {} ==", db_src, FBK);
-    gbak(&["-b", &db_src, FBK])?;
+    svc.backup_with_output(&db_src, FBK, SvcBackupOptions::default(), |line| {
+        println!("  gbak> {}", line)
+    })?;
 
     // -- 4. restore (replace) -----------------------------------------------
     println!("\n== restore: {} -> {} ==", FBK, DB_RESTORED);
-    gbak(&["-c", "-rep", FBK, DB_RESTORED])?;
+    let opts = SvcRestoreOptions {
+        replace: true,
+        ..SvcRestoreOptions::default()
+    };
+    svc.restore_with_output(FBK, DB_RESTORED, opts, |line| println!("  gbak> {}", line))?;
+    svc.detach()?;
 
     // -- 5. prove the restored copy has the data, back in-driver ------------
     let mut restored = rsfbclient::builder_native()

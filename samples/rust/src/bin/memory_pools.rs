@@ -8,8 +8,9 @@
 //! UPDATE builds its undo log, watched from a second attachment because
 //! MON$ snapshots are frozen per transaction (each observation below is
 //! its own SimpleTransaction, hence its own fresh snapshot).
-//! One driver note: SUM(bigint) is INT128 in Firebird 4+, a type
-//! rsfbclient cannot fetch — the summary CASTs the sums back to BIGINT.
+//! One driver note: SUM(bigint) is INT128 in Firebird 4+, which
+//! rsfbclient delivers as i128 and will not narrow to i64 — the summary
+//! CASTs the sums back to BIGINT so each row stays a plain i64 tuple.
 //! See ../../memory-management.md.
 //!
 //! Run (see ../README.md):  cargo run --bin memory_pools

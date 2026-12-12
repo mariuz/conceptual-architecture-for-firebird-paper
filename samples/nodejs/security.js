@@ -4,9 +4,10 @@
 //
 // Same observations as the C++ sample's read-only parts — who am I
 // (MON$AUTH_METHOD / MON$WIRE_CRYPT_PLUGIN), SEC$USERS, and a failed
-// login's error chain — but through a different client, which makes the
-// negotiation visible: node-firebird ends up on Arc4 wire encryption where
-// fbclient negotiates ChaCha64, against the very same server.
+// login's error chain — but through a different client, one that
+// implements both layers itself: node-firebird 2.27 negotiates Srp256 and
+// ChaCha64 wire encryption in pure JavaScript, the same pair fbclient
+// arrives at against the very same server.
 // (The user/role/system-privilege demo lives in the C++ sample.)
 //
 'use strict';

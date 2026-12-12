@@ -53,12 +53,16 @@ pub fn connect(topic: &str) -> Result<rsfbclient::SimpleConnection, FbError> {
 /// Render one column of a row as text for display, NULLs as `<null>`.
 pub fn col_text(col: &rsfbclient::Column) -> String {
     match &col.value {
-        SqlType::Text(s) => s.clone(),
+        SqlType::Text(s) | SqlType::TextBlob(s) => s.clone(),
         SqlType::Integer(i) => i.to_string(),
+        SqlType::Int128(i) => i.to_string(),
         SqlType::Floating(f) => format!("{}", f),
+        SqlType::Decimal(d) => d.to_string(),
         SqlType::Timestamp(t) => t.to_string(),
         SqlType::Boolean(b) => b.to_string(),
         SqlType::Binary(b) => format!("{} bytes", b.len()),
+        SqlType::Octets(b) => b.iter().map(|x| format!("{:02X}", x)).collect(),
+        SqlType::Array(id) => format!("<array {:#x}>", id.as_u64()),
         SqlType::Null => "<null>".into(),
     }
 }
@@ -70,7 +74,7 @@ pub fn print_table(rows: &[rsfbclient::Row]) {
         println!("(no rows)");
         return;
     }
-    let headers: Vec<String> = rows[0].cols.iter().map(|c| c.name.clone()).collect();
+    let headers: Vec<String> = rows[0].cols.iter().map(|c| c.name.to_string()).collect();
     let cells: Vec<Vec<String>> = rows
         .iter()
         .map(|r| r.cols.iter().map(col_text).collect())

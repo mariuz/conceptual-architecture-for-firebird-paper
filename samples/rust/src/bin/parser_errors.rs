@@ -1,10 +1,11 @@
 //! parser_errors.rs — driving the SQL parser and reading its error reports.
 //!
 //! The rsfbclient twin of ../cpp/parser_errors.cpp (see
-//! ../../grammar-and-parser.md).  rsfbclient exposes no prepare-only step —
+//! ../../grammar-and-parser.md).  This twin has no prepare-only step —
 //! each query() prepares and executes in one go, like the node-firebird
-//! twin — and no IStatement metadata, so the C++ sample's "input params /
-//! output columns" report is out of reach.  What survives intact is the
+//! twin — so the C++ sample's "input params / output columns" report is
+//! not reproduced (rsfbclient's describe_statement() could supply it; it
+//! is not used here).  What survives intact is the
 //! parser itself: the status vector travels back through libfbclient
 //! unchanged and FbError carries every line of it, so the same
 //! "Token unknown - line N, column M" and "Column unknown ... At line N,

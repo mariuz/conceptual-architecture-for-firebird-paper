@@ -3,19 +3,21 @@
 //
 // The JavaScript twin of ../cpp/types.cpp: reads the same showcase table
 // (run the C++ sample once first, or any of the DDL below) and reports,
-// type by type, what node-firebird 2.11 actually delivers.  The point is
+// type by type, what node-firebird 2.27 actually delivers.  The point is
 // honesty about driver coverage: a pure-JS wire-protocol driver must
 // implement every wire type itself, and the FB4 types are where it shows.
 //
 //   BOOLEAN                  -> native JS boolean          (correct)
 //   TIMESTAMP WITH TIME ZONE -> JS Date, instant correct,  (zone name lost)
 //   VARCHAR (domain)         -> string                     (correct)
-//   INT128                   -> WRONG value (mis-scaled)   (driver gap)
-//   DECFLOAT(34)             -> -804 error, cannot fetch   (driver gap)
+//   INT128                   -> exact decimal string       (beyond 2^53)
+//   DECFLOAT(34)             -> exact decimal string
 //
-// The workaround for the last two is to make the server do the formatting:
-// CAST(... AS VARCHAR(...)) — the same engine text conversion the C++
-// helper uses for every column.
+// The last two were driver gaps in node-firebird 2.11 (INT128 mis-scaled,
+// DECFLOAT failing with -804); 2.27 decodes both, as strings because a JS
+// number cannot hold them.  The server-side CAST(... AS VARCHAR(...)) —
+// the same engine text conversion the C++ helper uses for every column —
+// stays in the sample as the cross-check.
 //
 // Run:  node types.js     (see ../../sql-dialect-and-types.md, Hands-on)
 //
@@ -57,12 +59,12 @@ const show = v =>
             }
         }
 
-        // 2. The INT128 value is not just oddly typed — it is wrong.
-        //    Compare the raw fetch above with the server-side cast:
+        // 2. Cross-check the two FB4 numerics: the raw fetch above must show
+        //    the same digits as the server-side cast.
         const truth = await db.query(
             'SELECT CAST(big AS VARCHAR(45)) AS big,' +
             ' CAST(money AS VARCHAR(45)) AS money FROM showcase');
-        console.log('\nserver-side CAST(... AS VARCHAR) — the reliable route:');
+        console.log('\nserver-side CAST(... AS VARCHAR) — the cross-check:');
         console.log(`big    -> ${show(s(truth[0].BIG))}`);
         console.log(`money  -> ${show(s(truth[0].MONEY))}`);
 

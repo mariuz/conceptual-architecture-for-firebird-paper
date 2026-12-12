@@ -13,7 +13,7 @@
 //
 'use strict';
 
-const { Firebird, DEFAULTS } = require('./common');
+const { Firebird, DEFAULTS, attachOrCreate } = require('./common');
 
 const DB  = '/tmp/fbhandson/services.fdb';   // server paths, as always
 const BK  = '/tmp/fbhandson/services_js.fbk';
@@ -45,6 +45,17 @@ function main(svc) {
         });
 }
 
-svcAttach()
+// 0. Make sure the scratch database exists (idempotent) — the same step 0
+//    as ../cpp/services.cpp, so this twin no longer depends on the C++
+//    sample having run first.
+async function ensureDb() {
+    const db = await attachOrCreate({ database: DB });
+    try { await db.query('create table t (id int, v varchar(20))'); }
+    catch (e) {}                             // already there
+    await db.detach();
+}
+
+ensureDb()
+    .then(svcAttach)
     .then(main)
     .catch(err => { console.error('ERR:', err.message || err); process.exit(1); });

@@ -3,7 +3,7 @@
 //! The rsfbclient twin of ../cpp/windows.cpp: the same six-row sales table
 //! and the same flagship analytics.  Window functions are plain SQL, so a
 //! driver needs nothing special to run them — the results come back as
-//! ordinary INT64/DOUBLE/VARCHAR messages, printed here from untyped
+//! ordinary INT64/INT128/DOUBLE/VARCHAR messages, printed here from untyped
 //! `Row`s.  The one API delta: rsfbclient has no `getPlan`, so the SORT
 //! the document attributes to SortedStream -> WindowedStream is shown via
 //! Firebird 6's `RDB$SQL.EXPLAIN` table function instead — a *more*
@@ -43,16 +43,15 @@ fn main() -> Result<(), FbError> {
 
     // -- 1. The flagship window query: partitioned ranking, a framed
     //       running total, and LAG navigation — every row kept.
-    //       One driver delta hides here: SUM over NUMERIC(10,2) widens to
-    //       NUMERIC(20,2), which travels as INT128 — a wire type rsfbclient
-    //       cannot fetch ("Unsupported column type (32752 1)").  The CAST
-    //       back to NUMERIC(10,2) keeps the running total fetchable.
+    //       One wire detail hides here: SUM over NUMERIC(10,2) widens to
+    //       NUMERIC(20,2), which travels as a scaled INT128 — rsfbclient
+    //       delivers it as an exact Decimal, like the NUMERIC(10,2) columns
+    //       beside it, so the running total needs no CAST.
     let win_sql = "SELECT region, amount, \
          ROW_NUMBER() OVER (PARTITION BY region ORDER BY amount) AS rn, \
          RANK() OVER (ORDER BY amount DESC) AS overall_rank, \
-         CAST(SUM(amount) OVER (PARTITION BY region ORDER BY id \
-           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) \
-           AS NUMERIC(10,2)) AS running_total, \
+         SUM(amount) OVER (PARTITION BY region ORDER BY id \
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_total, \
          LAG(amount) OVER (PARTITION BY region ORDER BY id) AS prev_amount \
          FROM sales";
     println!("== window functions ==");

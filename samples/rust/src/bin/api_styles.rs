@@ -56,7 +56,7 @@ fn main() -> Result<(), FbError> {
     match native.server_engine() {
         Ok(v) => println!("    server_engine() = {:?}", v),
         Err(e) => println!(
-            "    server_engine() = error \"{}\"\n      <- the driver's EngineVersion enum ends at V5; Firebird 6 postdates rsfbclient 0.27",
+            "    server_engine() = error \"{}\"\n      <- the driver's EngineVersion enum ends at V5 (rsfbclient 0.30)",
             e
         ),
     }

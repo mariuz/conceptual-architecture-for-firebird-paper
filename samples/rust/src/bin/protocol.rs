@@ -7,11 +7,11 @@
 //! provider at work (Srp256, ChaCha64, the newest protocol version).  The
 //! pure-Rust backend is rsfbclient's OWN implementation of the wire protocol
 //! (rsfbclient-rust: op_connect/op_attach XDR packets, protocol versions
-//! 10–13, SRP client-proof auth with Srp = SHA-1 and Srp256 = SHA-256, and
-//! Arc4 wire encryption) — no fbclient anywhere in that call path, just like
-//! node-firebird's JavaScript handshake.  MON$ATTACHMENTS records the
-//! difference: same server, same user, but an older protocol version and a
-//! different wire cipher.
+//! 10–16 and 19, SRP client-proof auth with Srp = SHA-1 and Srp256 =
+//! SHA-256, and Arc4 wire encryption) — no fbclient anywhere in that call
+//! path, just like node-firebird's JavaScript handshake.  MON$ATTACHMENTS
+//! records the difference: same server, same user, but a protocol version
+//! one step behind and a different wire cipher.
 //! See ../../firebird-wire-protocol.md.
 //!
 //! Run (see ../README.md):  cargo run --bin protocol
@@ -26,7 +26,7 @@ fn report(conn: &mut SimpleConnection, label: &str) -> Result<(), FbError> {
         Option<String>, // engine version
         String,         // authenticated user
         Option<String>, // auth plugin
-        Option<String>, // wire protocol version, e.g. P19 / P13
+        Option<String>, // wire protocol version, e.g. P20 / P19
         Option<String>, // wire crypt plugin
         Option<String>, // network protocol
         Option<String>, // client library version string, if the client sent one
@@ -81,10 +81,10 @@ fn main() -> Result<(), FbError> {
     pure.close()?;
 
     println!();
-    println!("rsfbclient-rust implements protocol versions 10-13, Srp (SHA-1) and");
+    println!("rsfbclient-rust offers protocol versions 10-16 and 19, Srp (SHA-1) and");
     println!("Srp256 (SHA-256) authentication, and Arc4 wire encryption — so the");
     println!("server meets each client where it stands: Srp256 satisfies both, but");
-    println!("the wire drops to protocol 13 and Arc4 where fbclient negotiated the");
+    println!("the wire settles on protocol 19 and Arc4 where fbclient negotiated the");
     println!("newest version and ChaCha64.");
     println!("done.");
     Ok(())

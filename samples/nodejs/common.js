@@ -19,8 +19,9 @@ const DEFAULTS = {
     user: process.env.ISC_USER || 'SYSDBA',
     password: process.env.ISC_PASSWORD || 'masterkey',
     // The stock employee.fdb has database charset NONE; with the driver
-    // default (UTF8) node-firebird 2.11 mis-sizes NONE-charset VARCHARs.
-    // See https://github.com/hgourvest/node-firebird/issues/422
+    // default (UTF8) node-firebird 2.11 mis-sized NONE-charset VARCHARs.
+    // See https://github.com/hgourvest/node-firebird/issues/422 (the 2.27
+    // README lists it as fixed; NONE is kept — it is the database's charset).
     encoding: 'NONE',
 };
 

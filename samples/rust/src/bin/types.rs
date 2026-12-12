@@ -3,12 +3,14 @@
 //! The rsfbclient twin of ../cpp/types.cpp.  The C++ sample reads the
 //! SQL_* wire code of every column straight from IMessageMetadata; the
 //! story here is what a driver *makes* of those codes.  rsfbclient folds
-//! the whole wire onto seven SqlType variants — every integer width
-//! becomes Integer(i64), every scaled NUMERIC and float Floating(f64),
-//! CHAR and VARCHAR both Text — and the FB4 types that fit no variant
-//! (INT128, DECFLOAT, the WITH TIME ZONE family) fail to fetch outright.
-//! The reliable route for those is the same one the other twins use:
-//! CAST to VARCHAR and let the server's own CVT rules do the rendering.
+//! the whole wire onto twelve SqlType variants — SMALLINT/INTEGER/BIGINT
+//! all become Integer(i64), a scaled NUMERIC an exact Decimal(FixedDecimal),
+//! both floats Floating(f64), CHAR and VARCHAR both Text.  Of the FB4
+//! types, INT128 has its own variant (Int128(i128)); DECFLOAT and the
+//! WITH TIME ZONE family have none, so the driver asks for them as
+//! VARCHAR and they arrive as Text — exact, zone name included, but a
+//! string.  An explicit CAST to VARCHAR on the server yields the same
+//! rendering, by the engine's own CVT rules.
 //! The domain's CHECK constraint fires server-side either way, surfacing
 //! as a typed FbError::Sql with its sqlcode.
 //! See ../../sql-dialect-and-types.md.
@@ -22,11 +24,16 @@ use rsfbclient::{prelude::*, FbError, Row, SimpleTransaction, SqlType};
 fn variant(v: &SqlType) -> String {
     match v {
         SqlType::Text(s) => format!("Text({:?})", s),
+        SqlType::TextBlob(s) => format!("TextBlob({:?})", s),
         SqlType::Integer(i) => format!("Integer({}_i64)", i),
+        SqlType::Int128(i) => format!("Int128({}_i128)", i),
         SqlType::Floating(f) => format!("Floating({}_f64)", f),
+        SqlType::Decimal(d) => format!("Decimal({})", d),
         SqlType::Timestamp(t) => format!("Timestamp({})", t),
         SqlType::Boolean(b) => format!("Boolean({})", b),
         SqlType::Binary(b) => format!("Binary({} bytes)", b.len()),
+        SqlType::Octets(b) => format!("Octets({} bytes)", b.len()),
+        SqlType::Array(id) => format!("Array({:#x})", id.as_u64()),
         SqlType::Null => "Null".into(),
     }
 }
@@ -35,9 +42,9 @@ fn main() -> Result<(), FbError> {
     let mut conn = connect("types")?;
     let cfg = TransactionConfiguration::default();
 
-    // -- 1. The coarse mapping: ten declared types, seven possible variants.
-    //       SMALLINT/INTEGER/BIGINT all arrive as Integer(i64); NUMERIC and
-    //       both floats as Floating(f64); CHAR and VARCHAR as Text.
+    // -- 1. The coarse mapping: ten declared types, seven of the twelve variants.
+    //       SMALLINT/INTEGER/BIGINT all arrive as Integer(i64); NUMERIC as
+    //       Decimal; DOUBLE as Floating(f64); CHAR and VARCHAR as Text.
     println!("declared type      -> SqlType variant the driver delivers");
     println!("-----------------     --------------------------------------");
     {
@@ -115,7 +122,7 @@ fn main() -> Result<(), FbError> {
     //       comes back as a *typed* error: FbError::Sql { code, msg }.
     match tra.execute("INSERT INTO showcase (mail) VALUES ('not-an-address')", ()) {
         Ok(_) => println!("\nBUG: domain CHECK did not fire"),
-        Err(FbError::Sql { code, msg }) => println!(
+        Err(FbError::Sql { code, msg, .. }) => println!(
             "\ndomain CHECK rejected 'not-an-address' (FbError::Sql, sqlcode {}):\n    {}",
             code,
             msg.lines().next().unwrap_or("")
@@ -123,13 +130,13 @@ fn main() -> Result<(), FbError> {
         Err(e) => println!("\nunexpected error kind: {}", e),
     }
 
-    // -- 3. The FB4 types fit none of the seven variants: the whole-row
-    //       fetch dies on the first unfetchable column, and each column
-    //       fails alone with its raw SQL_* wire code in the message
-    //       (32752 = SQL_INT128, 32762 = SQL_DEC34, 32754 = SQL_TIMESTAMP_TZ).
+    // -- 3. The FB4 types: the whole row fetches, and column by column
+    //       INT128 lands in its own variant while DECFLOAT(34) and
+    //       TIMESTAMP WITH TIME ZONE come back as Text (the driver has the
+    //       value sent as VARCHAR instead of SQL_DEC34 / SQL_TIMESTAMP_TZ).
     println!("\nSELECT * FROM showcase:");
     match tra.query::<(), Row>("SELECT * FROM showcase", ()) {
-        Ok(_) => println!("    fetched (unexpected on this driver version)"),
+        Ok(rows) => println!("    fetched {} row, {} columns", rows.len(), rows[0].cols.len()),
         Err(e) => println!("    FAILED: {}", e),
     }
 
@@ -142,9 +149,9 @@ fn main() -> Result<(), FbError> {
         }
     }
 
-    // -- 4. The reliable route: make the server render what the driver
-    //       cannot carry — CAST to VARCHAR, the engine's own conversion.
-    println!("\nserver-side CAST(... AS VARCHAR) — the reliable route:");
+    // -- 4. The explicit route: CAST to VARCHAR on the server — the
+    //       engine's own conversion, and the same text as above.
+    println!("\nserver-side CAST(... AS VARCHAR) — the same rendering, explicitly:");
     let row: Option<Row> = tra.query_first(
         "SELECT CAST(big AS VARCHAR(45)) AS big, \
          CAST(money AS VARCHAR(45)) AS money, \

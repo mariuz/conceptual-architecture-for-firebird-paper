@@ -1,11 +1,14 @@
-//! services.rs — the Services API gap, and its SQL-reachable neighbours.
+//! services.rs — a narrow Services API, and its SQL-reachable neighbours.
 //!
 //! The C++ twin (../cpp/services.cpp) attaches to service_mgr, starts a real
 //! gbak backup on a server thread and drains the 1 KB svc_stdout ring buffer;
 //! node-firebird (../nodejs/services.js) does the same over its own wire
-//! implementation.  rsfbclient has NO Services API at all: no
-//! attachServiceManager, no SPB builder, no isc_info_svc_line loop — so this
-//! twin shows what a plain SQL attachment CAN reach of the same territory:
+//! implementation.  rsfbclient's `services` module covers a narrow slice of
+//! that, on the NATIVE backend only: ServiceManager attaches to service_mgr
+//! and offers the server version plus gbak backup and restore, with the
+//! isc_info_svc_line loop hidden behind a per-line closure.  Step 0 runs
+//! that slice; the rest of the twin shows what a plain SQL attachment can
+//! reach of the territory the module does not cover:
 //!
 //!   1. the information requests (server version, page size, ODS, sweep
 //!      interval) answered from RDB$GET_CONTEXT and MON$DATABASE;
@@ -13,14 +16,17 @@
 //!   3. nbackup's lock/unlock as ALTER DATABASE BEGIN/END BACKUP, watching
 //!      MON$BACKUP_STATE flip;
 //!
-//! and states honestly what stays out of reach: gbak backup/restore, trace
-//! sessions, validation and sweep still need service_mgr (or the command-line
-//! tools).  See ../../services-api.md.
+//! and states honestly what stays out of reach: trace sessions, validation
+//! and sweep have no ServiceManager action and still need another client of
+//! service_mgr (or the command-line tools).  See ../../services-api.md.
 //!
 //! Run (see ../README.md):  cargo run --bin services
 
-use fb_handson_rust::connect;
+use fb_handson_rust::{connect, db_path, password, user};
+use rsfbclient::services::{ServiceManager, SvcBackupOptions};
 use rsfbclient::{prelude::*, FbError, SimpleConnection, SimpleTransaction, SystemInfos};
+
+const FBK: &str = "/tmp/fbhandson/services_rust.fbk"; // server-side path
 
 fn backup_state(conn: &mut SimpleConnection) -> Result<String, FbError> {
     // Fresh transaction each time: MON$ snapshots are frozen per transaction.
@@ -45,9 +51,28 @@ fn exec_commit(conn: &mut SimpleConnection, sql: &str) -> Result<(), FbError> {
 fn main() -> Result<(), FbError> {
     let mut conn = connect("services")?;
 
-    println!("rsfbclient has no Services API: no service_mgr attach, no SPB, no");
-    println!("ring-buffer polling.  What follows is the service territory a plain");
-    println!("SQL attachment can still cover.\n");
+    // -- 0. The slice rsfbclient does cover: attach, version, backup. ------
+    // The gbak log is drained by the driver and handed over line by line.
+    {
+        let mut svc = ServiceManager::builder()
+            .host("localhost")
+            .user(user())
+            .pass(password())
+            .attach()?;
+        println!("-- service manager (rsfbclient::services, native backend)");
+        println!("   server version : {}", svc.server_version()?);
+        let (mut lines, mut first) = (0, String::new());
+        svc.backup_with_output(&db_path("services"), FBK, SvcBackupOptions::default(), |line| {
+            if lines == 0 {
+                first = line.trim_end().to_string();
+            }
+            lines += 1;
+        })?;
+        println!("   backup -> {} : {} log lines, first: {}", FBK, lines, first);
+        svc.detach()?;
+    }
+    println!("\nServiceManager stops there: version, backup, restore.  What follows");
+    println!("is the service territory a plain SQL attachment can still cover.\n");
 
     // -- 1. The information requests, answered from SQL. -------------------
     {
@@ -115,10 +140,10 @@ fn main() -> Result<(), FbError> {
     println!("   after END BACKUP          : {}   <- delta merged back", backup_state(&mut conn)?);
 
     // -- 4. What stays behind service_mgr. ---------------------------------
-    println!("\nstill Services-only from this driver: gbak backup/restore, trace");
-    println!("sessions, online validation, sweep — see ../cpp/services.cpp for the");
-    println!("real ring-buffer loop and ../nodejs/services.js for a driver that");
-    println!("implements op_service_attach itself.");
+    println!("\nout of reach from this driver: trace sessions, online validation,");
+    println!("sweep — see ../cpp/services.cpp for the raw ring-buffer loop and");
+    println!("../nodejs/services.js for a driver that implements op_service_attach");
+    println!("itself.");
     println!("done.");
     Ok(())
 }

@@ -37,7 +37,7 @@ and debugging"** section built on a pair of samples here:
   [`nodejs/common.js`](nodejs/common.js) (promisified attach/query/
   transaction, raw-TPB isolation constants). Where the driver cannot reach
   a feature the document says so honestly — and those deltas (type-mapping
-  gaps, Arc4-vs-ChaCha wire crypt, WAIT-vs-NO WAIT defaults) are themselves
+  gaps, WAIT-vs-NO WAIT defaults, the zone name a JS `Date` drops) are themselves
   part of what the samples teach.
 - **`fpc/<topic>.pas`** — the Free Pascal twin, written against
   [fbintf](https://github.com/MWASoftware/fbintf) (vendored at
@@ -61,16 +61,17 @@ and debugging"** section built on a pair of samples here:
   [`rust/src/lib.rs`](rust/src/lib.rs)). rsfbclient speaks two dialects —
   the NATIVE backend drives the same libfbclient as the C++ samples, and
   the PURE RUST backend is an independent wire-protocol implementation
-  (protocol 13, Srp256, Arc4 — the protocol samples contrast both) — plus
+  (protocol 19, Srp256, Arc4 — the protocol samples contrast both) — plus
   embedded mode (`with_embedded()`), which several twins use for
   crash-safety and cache-topology experiments. Its deltas teach too:
   transactions are typed `TransactionConfiguration` objects but the
   connection's hidden default transaction is commit-RETAINING; the type
-  mapping is coarse (all integers → `i64`, NUMERIC → lossy `f64`, no
-  INT128/DECFLOAT/TIMESTAMP-TZ — CAST to VARCHAR or lose precision); there
-  is no Services API (the trace twin is the only one that cannot run its
-  document's demonstration at all) and no plan API (the twins use Firebird
-  6's `RDB$SQL.EXPLAIN` instead).
+  mapping is coarse (SMALLINT/INTEGER/BIGINT → `i64`, NUMERIC → an exact
+  `FixedDecimal`, INT128 → `i128`, but DECFLOAT and the WITH TIME ZONE
+  types only as text); the Services API is narrow (server version, backup
+  and restore on the native backend — the trace twin is the only one that
+  cannot run its document's demonstration at all); and there is no plan
+  API (the twins use Firebird 6's `RDB$SQL.EXPLAIN` instead).
 - **`python/<topic>.py`** — the Python twin, written against
   [firebird-driver](https://github.com/FirebirdSQL/python3-driver), the
   FirebirdSQL project's own Python driver, sharing
@@ -272,8 +273,8 @@ node srp-handshake.js       # from-scratch wire protocol + SRP + Arc4
 ```
 
 `query.js` reports the negotiated connection just like `protocol_client`
-(note that node-firebird negotiates **Arc4** where the C++ client, using
-fbclient's default plugin order, negotiates **ChaCha64**). `srp-handshake.js`
+(node-firebird 2.27 negotiates **ChaCha64**, the same cipher the C++ client
+reaches through fbclient's default plugin order). `srp-handshake.js`
 prints every SRP intermediate value and every deviation from the SRP RFCs;
 its full annotated walk-through is
 [../firebird-wire-protocol.md](../firebird-wire-protocol.md).

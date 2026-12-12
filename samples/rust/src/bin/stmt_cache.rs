@@ -8,8 +8,9 @@
 //! the client cache out of the way: `stmt_cache_size(0)` makes every
 //! query() send a real prepare, and the server cache becomes visible in
 //! the prepare cost — exactly as in the C++ timings.  Like the JavaScript
-//! twin, rsfbclient cannot prepare without executing, so the probe query
-//! (a six-way self-join) is heavy to *compile* and nearly free to run.
+//! twin, this one times query(), which prepares and executes in one call,
+//! so the probe query (a six-way self-join) is heavy to *compile* and
+//! nearly free to run.
 //!
 //!   0  identical text, client cache ON   -> no prepare is even sent
 //!   1  identical text, client cache OFF  -> prepare each time: server hits

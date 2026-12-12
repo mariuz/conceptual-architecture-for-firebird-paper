@@ -1,16 +1,18 @@
 //! migration.rs — the migration-and-interoperability scenario in Rust.
 //!
 //! The rsfbclient twin of ../cpp/migration.cpp.  The C++ sample reads the
-//! DESCRIBED wire type codes off IMessageMetadata; rsfbclient has no such
-//! API — it maps every column it recognizes onto its small SqlType enum
-//! (Text / Integer / Floating / Timestamp / Boolean / Binary / Null) and
-//! returns an error for everything else.  That coarse mapping IS the
-//! migration story: this sample probes the same TYPE_PROBE table column
-//! by column and prints what each Firebird type actually arrives as —
-//! including the ones (INT128, NUMERIC(38,8), DECFLOAT, TIMESTAMP WITH
-//! TIME ZONE) that only survive the trip as a server-side CAST to
-//! VARCHAR, the fallback every generic "select and copy strings" ETL
-//! ends up using.  See ../../migration-and-interoperability.md.
+//! DESCRIBED wire type codes off IMessageMetadata; here each fetched
+//! Column carries its described code (raw_type) next to the value, which
+//! rsfbclient has already mapped onto its small SqlType enum (Text /
+//! Integer / Int128 / Floating / Decimal / Timestamp / Boolean / Binary /
+//! Octets / ...).  That mapping IS the migration story: this sample
+//! probes the same TYPE_PROBE table column by column and prints what
+//! each Firebird type actually arrives as — INT128 and NUMERIC(38,8)
+//! exactly (i128, FixedDecimal), CHAR OCTETS as raw bytes, and the two
+//! types with no Rust-side variant (DECFLOAT, TIMESTAMP WITH TIME ZONE)
+//! as Text, the same rendering as the server-side CAST to VARCHAR every
+//! generic "select and copy strings" ETL ends up using.
+//! See ../../migration-and-interoperability.md.
 //!
 //! Run (see ../README.md):  cargo run --bin migration
 
@@ -39,11 +41,19 @@ fn type_name(t: u32) -> &'static str {
 fn materialized(col: &rsfbclient::Column) -> String {
     let value = match &col.value {
         SqlType::Text(s) => format!("Text      {:?}", s),
+        SqlType::TextBlob(s) => format!("TextBlob  {:?}", s),
         SqlType::Integer(i) => format!("Integer   {}", i),
+        SqlType::Int128(i) => format!("Int128    {}", i),
         SqlType::Floating(f) => format!("Floating  {}", f),
+        SqlType::Decimal(d) => format!("Decimal   {}", d),
         SqlType::Timestamp(t) => format!("Timestamp {}", t),
         SqlType::Boolean(b) => format!("Boolean   {}", b),
         SqlType::Binary(b) => format!("Binary    {} bytes", b.len()),
+        SqlType::Octets(b) => format!(
+            "Octets    {}",
+            b.iter().map(|x| format!("{:02X}", x)).collect::<String>()
+        ),
+        SqlType::Array(id) => format!("Array     {:#x}", id.as_u64()),
         SqlType::Null => "Null".to_string(),
     };
     format!("{:<28} (wire type {} {})", value, col.raw_type, type_name(col.raw_type))
@@ -96,19 +106,19 @@ fn main() -> Result<(), FbError> {
         }
     }
     println!(
-        "\n  (INT128, NUMERIC(38,8), DECFLOAT and TIMESTAMP WITH TIME ZONE never\n\
-         \x20  leave the server: rsfbclient rejects their wire codes at prepare\n\
-         \x20  time.  CHAR OCTETS arrives, but as Text — the mandatory charset\n\
-         \x20  decode chokes on the raw bytes.)"
+        "\n  (INT128 and NUMERIC(38,8) arrive exactly, as i128 and FixedDecimal;\n\
+         \x20  DECFLOAT and TIMESTAMP WITH TIME ZONE have no SqlType variant, so\n\
+         \x20  rsfbclient has them sent as VARCHAR and they arrive as Text.\n\
+         \x20  CHAR OCTETS arrives as Octets — raw bytes, no charset decode.)"
     );
 
-    // The scaled types the driver CAN reach get flattened instead:
+    // A scaled NUMERIC that fits 64 bits keeps its scale the same way:
     let row: Option<Row> =
         tra.query_first("SELECT CAST(12345.6789 AS NUMERIC(18,4)) FROM RDB$DATABASE", ())?;
     println!(
         "\n  NUMERIC(18,4) 12345.6789 -> {}\n\
-         \x20  (declared SQL_INT64 scale -4; the driver has the client library\n\
-         \x20  coerce it to DOUBLE — lossy past 2^53, see numerics.rs)",
+         \x20  (declared SQL_INT64 scale -4; delivered as coefficient + scale,\n\
+         \x20  exact — f64 is an explicit conversion, see numerics.rs)",
         materialized(&row.unwrap().cols[0])
     );
 

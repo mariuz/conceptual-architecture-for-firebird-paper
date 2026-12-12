@@ -45,9 +45,13 @@ const { attachOrCreate, attach, s } = require('./common.js');
 
         // The same row over two connection charsets (lc_ctype).
         const cp = v => [...v].map(c => c.codePointAt(0).toString(16)).join(' ');
+        // The row is picked with a hex literal so the SQL text itself is
+        // pure ASCII: with a literal 'Café' in the statement, the NONE
+        // attachment fails with "Malformed string" under node-firebird 2.27
+        // (the é no longer reaches the server as valid UTF8 for name_bin).
         const both = async (conn, label) => {
             const r = (await conn.query(
-                "SELECT name_win, name_bin FROM t WHERE name_bin = 'Café'"))[0];
+                "SELECT name_win, name_bin FROM t WHERE name_bin = _UTF8 x'436166C3A9'"))[0];
             console.log(`${label} name_win=${JSON.stringify(r.NAME_WIN)}`
                 + ` [${cp(r.NAME_WIN)}]  name_bin=${JSON.stringify(r.NAME_BIN)}`
                 + ` [${cp(r.NAME_BIN)}]`);

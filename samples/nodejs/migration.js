@@ -6,8 +6,11 @@
 // node-firebird is a good specimen — a pure-JavaScript driver that must map
 // every wire type onto JavaScript's small set of value types, exactly the
 // downcasting problem every migration faces.  Each column is probed on its
-// own, because some types do not survive the trip at all — which is the
-// honest result, not a failure of the sample.
+// own, so a type that does not survive the trip reports its own error
+// instead of sinking the row.  With node-firebird 2.27 every column
+// arrives (2.11 failed on DECFLOAT and on the OCTETS column); what remains
+// is the downcast itself: three numeric types become strings, and the
+// zoned timestamp becomes a Date without its zone.
 //
 'use strict';
 

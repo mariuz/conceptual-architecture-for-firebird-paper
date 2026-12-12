@@ -2,14 +2,15 @@
 //!
 //! The rsfbclient twin of ../cpp/temporal.cpp.  The C++ sample decodes the
 //! raw wire struct ISC_TIMESTAMP_TZ — a UTC instant plus a 2-byte zone id.
-//! rsfbclient has no type for that struct at all: a zoneless TIMESTAMP
-//! arrives as chrono::NaiveDateTime (a type that, true to the document,
-//! carries *no* zone), and fetching TIMESTAMP WITH TIME ZONE fails with
-//! "Unsupported column type (32754)" — the driver's honest refusal, where
-//! node-firebird silently dropped the zone.  Everything zone-flavoured
-//! therefore runs server-side: EXTRACT(TIMEZONE_NAME), CAST to VARCHAR,
-//! AT TIME ZONE across a DST boundary, and SET TIME ZONE for the session —
-//! plain SQL that works from any driver.
+//! rsfbclient has no type for that struct: a zoneless TIMESTAMP arrives
+//! as chrono::NaiveDateTime (a type that, true to the document, carries
+//! *no* zone), and a TIMESTAMP WITH TIME ZONE arrives as SqlType::Text —
+//! the driver asks for the column as VARCHAR, so the value comes rendered
+//! with its zone name: nothing is dropped, but it is a string, not a
+//! temporal value.  Everything zone-flavoured therefore still runs
+//! server-side: EXTRACT(TIMEZONE_NAME), CAST to VARCHAR, AT TIME ZONE
+//! across a DST boundary, and SET TIME ZONE for the session — plain SQL
+//! that works from any driver.
 //! See ../../temporal-and-time-zones.md.
 //!
 //! Run (see ../README.md):  cargo run --bin temporal
@@ -45,12 +46,17 @@ fn main() -> Result<(), FbError> {
         other => println!("zoneless TIMESTAMP  : unexpected variant {:?}", other),
     }
 
-    // -- 2. TIMESTAMP WITH TIME ZONE does not fit any SqlType variant:
-    //       the raw fetch fails outright (32754 = SQL_TIMESTAMP_TZ).  The
-    //       C++ twin decodes this wire struct into instant + named zone.
-    match tra.query_first::<(), Row>(&format!("SELECT {} FROM RDB$DATABASE", NY), ()) {
-        Ok(_) => println!("raw TZ fetch        : fetched (unexpected on this driver version)"),
-        Err(e) => println!("raw TZ fetch        : FAILED: {}  <- honest driver gap", e),
+    // -- 2. TIMESTAMP WITH TIME ZONE has no SqlType variant of its own:
+    //       described as 32754 (SQL_TIMESTAMP_TZ), it is fetched as text.
+    //       The C++ twin decodes this wire struct into instant + named zone.
+    let raw: Option<Row> = tra.query_first(&format!("SELECT {} FROM RDB$DATABASE", NY), ())?;
+    let col = &raw.unwrap().cols[0];
+    match &col.value {
+        SqlType::Text(s) => println!(
+            "raw TZ fetch        : Text({:?}), wire type {}  <- a string, zone kept",
+            s, col.raw_type
+        ),
+        other => println!("raw TZ fetch        : unexpected variant {:?}", other),
     }
 
     // -- The zone survives server-side: Firebird remembers where the value

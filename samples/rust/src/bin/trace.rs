@@ -4,10 +4,11 @@
 //! (../nodejs/trace.js) both run a complete user trace session through the
 //! Services API: isc_action_svc_trace_start with an inline configuration,
 //! the TraceLog streamed back line by line, a second service connection
-//! stopping the session.  rsfbclient exposes NO Services API — no
-//! attachServiceManager, no trace_start/stop/list — so a user trace
-//! session simply cannot be driven from this driver; that is the honest
-//! delta of this sample.
+//! stopping the session.  rsfbclient's Services API stops short of that:
+//! its ServiceManager offers the server version, backup and restore, but
+//! no trace_start/stop/list action — so a user trace session simply
+//! cannot be driven from this driver; that is the honest delta of this
+//! sample.
 //!
 //! What it does instead is play both remaining roles:
 //!
@@ -45,9 +46,10 @@ fn stats(conn: &mut rsfbclient::SimpleConnection) -> Result<(i64, i64, i64, i64)
 fn main() -> Result<(), FbError> {
     let mut conn = connect("trace")?;
 
-    println!("rsfbclient has no Services API: no isc_action_svc_trace_start, no");
-    println!("TraceLog stream — a user trace session cannot be started from this");
-    println!("driver.  (The C++ and JavaScript twins run the full session; from");
+    println!("rsfbclient's ServiceManager has no trace action: no");
+    println!("isc_action_svc_trace_start, no TraceLog stream — a user trace");
+    println!("session cannot be started from this driver.");
+    println!("(The C++ and JavaScript twins run the full session; from");
     println!("here the same session would be:  fbtracemgr -se localhost:service_mgr");
     println!("-start -name hands-on-rust -config <file>.)");
     println!();

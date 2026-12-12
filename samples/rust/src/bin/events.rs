@@ -3,14 +3,15 @@
 //! The rsfbclient twin of ../events_demo.cpp: a listener and a poster on
 //! the same database, proving the two commit semantics of Firebird events
 //! (a ROLLBACK swallows posts; delivery happens at COMMIT, not when
-//! POST_EVENT executes).  Events need the NATIVE backend: rsfbclient
-//! exposes the blocking isc_wait_for_event dance as
-//! SimpleConnection::wait_for_event(name) and wraps it in a handler loop
-//! as listen_event(name, closure); the pure_rust backend implements no
-//! auxiliary event channel and returns an error — an honest gap this
-//! sample demonstrates at the end.  Another honest delta: wait_for_event
-//! returns only the wakeup, so the "one delivery, count 3" that the C++
-//! twin reads with isc_event_counts stays inside the client library here.
+//! POST_EVENT executes).  rsfbclient exposes the blocking
+//! isc_wait_for_event dance as SimpleConnection::wait_for_event(name) and
+//! wraps it in a handler loop as listen_event(name, closure).  Both
+//! backends carry it: the native one through libfbclient, and the
+//! pure_rust one through its own auxiliary event channel
+//! (op_connect_request / op_que_events / op_event) — the sample ends by
+//! waking a pure_rust listener with the same commit.  One honest delta:
+//! wait_for_event returns only the wakeup, so the "one delivery, count 3"
+//! that the C++ twin reads with isc_event_counts stays inside the driver.
 //!
 //! Run (see ../README.md):  cargo run --bin events
 
@@ -123,7 +124,9 @@ fn main() -> Result<(), FbError> {
         *fired.lock().unwrap(), posts);
     println!("  then returned false and the library stopped the re-queue loop");
 
-    // --- 3. the pure_rust backend has no event channel --------------------
+    // --- 3. the pure_rust backend: the same wait, no libfbclient ----------
+    // rsfbclient-rust opens the auxiliary connection itself and blocks on
+    // it; a committed post from the (native) poster wakes it all the same.
     let mut pure: SimpleConnection = rsfbclient::builder_pure_rust()
         .host("localhost")
         .db_name(db_path("events"))
@@ -131,11 +134,24 @@ fn main() -> Result<(), FbError> {
         .pass(password())
         .connect()?
         .into();
-    match pure.wait_for_event("demo_event".to_string()) {
-        Ok(()) => println!("\npure_rust wait_for_event: returned (UNEXPECTED)"),
-        Err(e) => println!("\npure_rust backend, same call: \"{}\"", e),
+    let pure_waiter = thread::spawn(move || pure.wait_for_event("demo_event".to_string()));
+    sleep_ms(1000);
+    println!("\npure_rust listener blocked in wait_for_event: {}",
+        if pure_waiter.is_finished() { "no (UNEXPECTED)" } else { "yes" });
+    let mut tr = SimpleTransaction::new(&mut poster, TransactionConfiguration::default())?;
+    tr.execute(POST, ())?;
+    tr.commit()?;
+    let mut waited = 0;
+    while !pure_waiter.is_finished() && waited < 5000 {
+        sleep_ms(50);
+        waited += 50;
     }
-    println!("  (the wire implementation in rsfbclient-rust has no aux channel yet)");
+    if !pure_waiter.is_finished() {
+        return Err(FbError::from("pure_rust listener was never woken after COMMIT"));
+    }
+    pure_waiter.join().expect("pure_rust waiter thread panicked")?;
+    println!("after COMMIT: pure_rust wait_for_event returned");
+    println!("  (rsfbclient-rust's own aux channel: op_connect_request, op_que_events, op_event)");
 
     println!("done.");
     Ok(())
