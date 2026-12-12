@@ -937,7 +937,7 @@ Protocol `P20` and `ChaCha64`, as for the C++ and Pascal clients, where the pure
 
 ### Go sample — [`samples/go/protocol/main.go`](samples/go/protocol/main.go)
 
-The same negotiated-session report through [firebirdsql](https://github.com/nakagami/firebirdsql), the Go driver behind `database/sql` (`cd samples/go && go run ./protocol`). On the [driver-strategy](client-apis-and-drivers.md#two-ways-to-build-a-driver) axis it stands with node-firebird and rsfbclient-rust, not with fbintf or firebird-driver. Everything in this document is its own Go code: `op_connect` with a version list of protocols 10–19, `op_cond_accept`, Srp256/Srp/Legacy_Auth, and `op_crypt` with ChaCha64/ChaCha/Arc4. The engine records **`P19`** with **`ChaCha64`** — one protocol version behind node-firebird 2.27 (`P20`, `ChaCha64`) and level with rsfbclient-rust, which also sits at P19 but with Arc4. MON$CLIENT_VERSION carries the driver's own name, `firebirdsql-go/v0.9.21`. The client side of the same facts comes from the driver connection through `sql.Conn.Raw` (`ProtocolVersion()`, `WireCipher()`).
+The same negotiated-session report through [firebirdsql](https://github.com/nakagami/firebirdsql), the Go driver behind `database/sql` (`cd samples/go && go run ./protocol`). On the [driver-strategy](client-apis-and-drivers.md#two-ways-to-build-a-driver) axis it stands with node-firebird and rsfbclient-rust, not with fbintf or firebird-driver. Everything in this document is its own Go code: `op_connect` with a version list of protocols 10–19, `op_cond_accept`, Srp256/Srp/Legacy_Auth, and `op_crypt` with ChaCha64/ChaCha/Arc4. The engine records **`P19`** with **`ChaCha64`** — one protocol version behind node-firebird 2.27 (`P20`, `ChaCha64`) and level with rsfbclient-rust, which also sits at P19 but with Arc4. MON$CLIENT_VERSION carries the driver's own name, `firebirdsql-go/v0.9.24`. The client side of the same facts comes from the driver connection through `sql.Conn.Raw` (`ProtocolVersion()`, `WireCipher()`).
 
 Because the handshake is the driver's code, the DSN steers it:
 
@@ -957,7 +957,7 @@ MON$ATTACHMENTS, as the server recorded the handshake:
    auth method    : Srp256
    wire protocol  : P19
    wire crypt     : ChaCha64
-   client version : firebirdsql-go/v0.9.21
+   client version : firebirdsql-go/v0.9.24
 the client side, from the driver: protocol 19, cipher ChaCha64
 
 == wire_crypt_plugin=Arc4: the client narrows the cipher list ==

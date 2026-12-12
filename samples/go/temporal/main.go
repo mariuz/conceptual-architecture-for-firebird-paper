@@ -14,10 +14,12 @@
 // UTC offset is computed by Go's tzdata, not by the engine's ICU.  The
 // raw bytes are not exposed, so the struct is reconstructed: days and
 // time from the instant, the id from RDB$TIME_ZONES (named zones) or from
-// the offset encoding id = 1439 + minutes (bare offsets).  The instructive
-// difference: the driver's table has region ids only, so a bare-offset id
-// is "unresolvable" and the value falls back to UTC - the instant survives,
-// the -05:00 does not.  The session zone at attach time is the DSN's
+// the offset encoding id = 1439 + minutes (bare offsets).  The driver's
+// table has region ids only; a bare-offset id is decoded from that
+// encoding into a fixed zone (time.FixedZone), so the value keeps its
+// -05:00 with a Location named after the offset.  (Up to v0.9.21 such an
+// id was "unresolvable" and the value fell back to UTC: the instant
+// survived, the -05:00 did not.)  The session zone at attach time is the DSN's
 // ?timezone=, which the driver writes as isc_dpb_session_time_zone.
 //
 // Run:  go run ./temporal [database]

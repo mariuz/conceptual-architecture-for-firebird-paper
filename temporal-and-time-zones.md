@@ -274,7 +274,7 @@ DPB zone    : America/Sao_Paulo  CURRENT_TIMESTAMP: 2026-10-05 16:15:13.159000-0
 
 ### Go sample — [`samples/go/temporal/main.go`](samples/go/temporal/main.go)
 
-The same four steps through [firebirdsql](https://github.com/nakagami/firebirdsql), a pure-Go implementation of the wire protocol behind `database/sql` (`cd samples/go && go run ./temporal`). This driver decodes `ISC_TIMESTAMP_TZ` itself, in Go, so it shows a sixth attitude: it keeps the zone *only when it can name it*. The 2-byte id is looked up in the driver's own compiled-in copy of Firebird's region-id table and handed to `time.LoadLocation`, so a region literal arrives as a `time.Time` whose `Location()` is `America/New_York` — with the UTC offset computed by Go's tzdata, not by the engine's ICU. A bare-offset id (`-05:00` is id 1139, i.e. 1439 + minutes) is not in that table, so the driver treats it as unresolvable and falls back to UTC: the *instant* survives, the `-05:00` does not, and the value prints as `17:00:00Z`. The raw message buffer is not exposed either, so the struct line is reconstructed — days and time from the instant, the id from `RDB$TIME_ZONES` or from the offset encoding — and it reproduces the C++ numbers exactly. The attach-time session zone is the DSN's `?timezone=`, which the driver writes as `isc_dpb_session_time_zone` (and also uses to decode zoneless `TIMESTAMP`s on the Go side).
+The same four steps through [firebirdsql](https://github.com/nakagami/firebirdsql), a pure-Go implementation of the wire protocol behind `database/sql` (`cd samples/go && go run ./temporal`). This driver decodes `ISC_TIMESTAMP_TZ` itself, in Go, so it shows a sixth attitude: it rebuilds the zone on the client, from the id alone. The 2-byte id is looked up in the driver's own compiled-in copy of Firebird's region-id table and handed to `time.LoadLocation`, so a region literal arrives as a `time.Time` whose `Location()` is `America/New_York` — with the UTC offset computed by Go's tzdata, not by the engine's ICU. A bare-offset id (`-05:00` is id 1139, i.e. 1439 + minutes) is not in that table; the driver decodes the offset from the id and builds a fixed zone, so the value prints as `12:00:00-05:00` with a `Location()` named `-05:00`. (Up to v0.9.21 it treated such an id as unresolvable and fell back to UTC — the *instant* survived, the `-05:00` did not, and the value printed as `17:00:00Z`; this run is v0.9.24.) The raw message buffer is not exposed either, so the struct line is reconstructed — days and time from the instant, the id from `RDB$TIME_ZONES` or from the offset encoding — and it reproduces the C++ numbers exactly. The attach-time session zone is the DSN's `?timezone=`, which the driver writes as `isc_dpb_session_time_zone` (and also uses to decode zoneless `TIMESTAMP`s on the Go side).
 
 Verified output (this run's server OS zone is `Europe/Bucharest`, hence the first session-zone line):
 
@@ -283,7 +283,7 @@ named-zone literal:
   go value     : 2026-07-18T12:00:00-04:00  Location=America/New_York
   as the struct: UTC days=61239 time=576000000  zone id=65361  (reconstructed)
 offset literal:
-  go value     : 2026-07-18T17:00:00Z  Location=UTC
+  go value     : 2026-07-18T12:00:00-05:00  Location=-05:00
   as the struct: UTC days=61239 time=612000000  zone id=1139  (reconstructed)
 
 NY 12:00 in UTC, winter: 2026-01-18 17:00:00.0000 Etc/UTC
