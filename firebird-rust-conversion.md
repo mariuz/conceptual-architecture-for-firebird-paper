@@ -31,7 +31,7 @@ Measured with v0.5.98 on 2026-12-31, against Firebird LI-T6.0.0.2182:
 |---|---|
 | Firebird's own test suite, [firebird-qa](https://github.com/FirebirdSQL/firebird-qa) | 1,454 of 2,892 tests pass (50.3%); the engine itself passes 85.7% of them on the same setup |
 | fire-crab's own gates | 712, with 31,903 checks that give the engine's answer |
-| Code | 17 crates, 339,000 lines of Rust, tests included |
+| Code | 17 crates, 345,000 lines of Rust, tests included |
 
 Current figures are on the [status page](https://mariuz.github.io/fire-crab/), and what each release changed is in the
 [changelog](https://github.com/mariuz/fire-crab/blob/master/CHANGELOG.md).
