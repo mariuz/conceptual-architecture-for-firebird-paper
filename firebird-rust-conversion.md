@@ -25,12 +25,12 @@ samples' header values were expected outputs before any test was written for the
 
 ## Where it stands
 
-Measured with v0.5.101 on 2027-01-01, against Firebird LI-T6.0.0.2182:
+Measured with v0.5.102 on 2027-01-01, against Firebird LI-T6.0.0.2182:
 
 | | |
 |---|---|
-| Firebird's own test suite, [firebird-qa](https://github.com/FirebirdSQL/firebird-qa) | 1,545 of 2,892 tests pass (53.4%); the engine itself passes 85.7% of them on the same setup |
-| fire-crab's own gates | 720, with 32,015 checks that give the engine's answer |
+| Firebird's own test suite, [firebird-qa](https://github.com/FirebirdSQL/firebird-qa) | 1,550 of 2,892 tests pass (53.6%); the engine itself passes 85.7% of them on the same setup |
+| fire-crab's own gates | 721, with 32,035 checks that give the engine's answer |
 | Code | 17 crates, 348,000 lines of Rust, tests included |
 
 Current figures are on the [status page](https://mariuz.github.io/fire-crab/), and what each release changed is in the
